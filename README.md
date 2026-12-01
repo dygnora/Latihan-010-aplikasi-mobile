@@ -93,11 +93,13 @@ notification_api/
 │   └── helpers.py        # Validasi profil & serialisasi output JSON
 ├── templates/            # Halaman HTML Web Admin (send, users, devices, history)
 ├── static/               # CSS & api.js (fetch client Web Admin)
-├── schema.sql            # DDL struktur database kampus_notif
-├── seed.sql              # Data contoh user (opsional)
-├── requirements.txt      # Dependensi Python
-├── Dockerfile            # Image container Flask
-└── docker-compose.yml    # Orchestration container MySQL + Flask API
+├── schema.sql                        # DDL struktur database kampus_notif
+├── seed.sql                          # Data contoh user (opsional)
+├── HTTP REQ.postman_collection.json  # Export Postman praktik dasar HTTP & REST API
+├── screenshots/                      # Bukti screenshot hasil pengujian
+├── requirements.txt                  # Dependensi Python
+├── Dockerfile                        # Image container Flask
+└── docker-compose.yml                # Orchestration container MySQL + Flask API
 ```
 
 ---
@@ -164,6 +166,28 @@ notification_api/
 | Mobile | `Bearer <Firebase ID Token>` | `POST /api/me/devices`, `DELETE /api/me/devices/<fcm_token>` | Daftarkan / hapus FCM token device |
 | Mobile | `Bearer <Firebase ID Token>` | `GET /api/me/notifications` | Ambil kotak masuk notifikasi user |
 | Mobile | `Bearer <Firebase ID Token>` | `PATCH /api/me/notifications/<id>/read`, `PATCH /api/me/notifications/read-all` | Tandai notifikasi sudah dibaca |
+
+---
+
+## Penjelasan Collection Postman (`HTTP REQ.postman_collection.json`)
+
+File [HTTP REQ.postman_collection.json](HTTP%20REQ.postman_collection.json) adalah hasil export Postman Collection (schema v2.1.0, nama collection **`HTTP REQ`**) untuk **praktik dasar HTTP Request & REST API** menggunakan API publik [`https://jsonplaceholder.typicode.com`](https://jsonplaceholder.typicode.com).
+
+Collection ini mendemonstrasikan 6 operasi dasar HTTP (CRUD & filtering) sebelum menguji backend `notification_api`:
+
+| No | Nama Request | Method | URL | Parameter / Body | Fungsi & Penjelasan |
+|---|---|---|---|---|---|
+| 1 | `1. GET REQ` | `GET` | `https://jsonplaceholder.typicode.com/posts` | — | Mengambil **daftar seluruh data** `posts` (array berisi 100 object JSON) dengan status `200 OK`. |
+| 2 | `2. GET 1 DATA REQ` | `GET` | `https://jsonplaceholder.typicode.com/posts/1` | Path param: `1` | Mengambil **satu data spesifik** berdasarkan ID pada path URL (`/posts/{id}`), menghasilkan 1 object JSON (`200 OK`), atau `404 Not Found` jika ID tidak ada. |
+| 3 | `3. GET DATA WITH FILTER` | `GET` | `https://jsonplaceholder.typicode.com/posts?userId=1` | Query param: `userId=1` | Mengambil daftar `posts` dengan **filter query string** (`?userId=1`) sehingga hanya menampilkan postingan milik `userId: 1`. |
+| 4 | `4. POST REQ` | `POST` | `https://jsonplaceholder.typicode.com/posts` | Raw JSON: `{"title": "Belajar API", "body": "Hari ini kita belajar REST API", "userId": 1}` | **Membuat data baru** dengan mengirim payload JSON pada Request Body. Server merespons `201 Created` dan mengembalikan data baru beserta `id` (simulasi `id: 101`). Bersifat *tidak idempoten* (mengirim ulang akan membuat entri baru lagi). |
+| 5 | `5. PUT REQ` | `PUT` | `https://jsonplaceholder.typicode.com/posts/1` | Raw JSON: `{"title": "Belajar API CIHUY", "body": "Hari ini kita belajar REST API GENGS", "userId": 1}` | **Memperbarui/mengganti data** pada resource `/posts/1` dengan isi JSON baru. Server merespons `200 OK` dengan data hasil pembaruan. Bersifat *idempoten* (dikirim berkali-kali hasil akhirnya tetap sama). |
+| 6 | `6. DELETE REQ` | `DELETE` | `https://jsonplaceholder.typicode.com/posts/1` | Raw JSON: `{}` | **Menghapus data** pada resource `/posts/1`. Server merespons `200 OK` (body `{}`). Bersifat *idempoten* (menghapus resource yang sama berulang kali tidak menggandakan efek). |
+
+### Cara Menggunakan / Import Ulang di Postman
+1. Buka aplikasi **Postman** → klik **Import**.
+2. Pilih file `HTTP REQ.postman_collection.json`.
+3. Buka tiap request (`1. GET REQ` sampai `6. DELETE REQ`) di sidebar **Collections → HTTP REQ**, lalu klik **Send** untuk melihat status code, header (`Content-Type: application/json`), dan response JSON masing-masing.
 
 ---
 
