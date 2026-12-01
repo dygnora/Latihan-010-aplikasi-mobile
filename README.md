@@ -169,39 +169,33 @@ notification_api/
 
 ## Hasil Pengujian (Screenshot)
 
-> Folder `screenshots/` sudah disiapkan di direktori proyek. Simpan gambar hasil pengujian Anda ke folder `screenshots/` sesuai nama file di bawah ini (atau sesuaikan nama filenya).
+> Folder `screenshots/` sudah disiapkan di direktori proyek. Simpan gambar hasil pengujian lainnya ke folder `screenshots/` sesuai nama file di bawah ini.
 
-### 1. Pengujian Request API (Postman)
-- **Endpoint**: `POST /api/notifications` (header `X-API-Key`)
-- **Hasil**: Request pengiriman notifikasi (target `user`, `all`, atau `topic`) berhasil dikirim ke server Flask.
-
-![Request API di Postman](screenshots/01-postman-request.png)
-
-### 2. Bukti Hasil Response API
-- **Endpoint**: `POST /api/notifications`
-- **Hasil**: Server mengembalikan response JSON berstatus `201` berisi ringkasan `recipient_count`, `sent_count`, `failed_count`, dan detail `results` per device dari FCM HTTP v1.
-
-![Hasil Response API](screenshots/02-api-response.png)
-
-### 3. Pengujian Web Admin — Halaman Kirim Notifikasi
+### 1. Pengujian Web Admin — Halaman Kirim Notifikasi
 - **Halaman**: `http://localhost:5000/`
-- **Hasil**: Form pengiriman notifikasi di Web Admin berhasil mengirimkan pesan ke server dan menampilkan status pengiriman.
+- **Hasil**: Form pengiriman notifikasi pada Web Admin digunakan untuk mengisi target (`user`, `all`, atau `topic`), judul, isi pesan, gambar, serta data tambahan sebelum dikirim ke API.
 
-![Web Admin Kirim Notifikasi](screenshots/03-web-admin-send.png)
+![Web Admin Kirim Notifikasi](screenshots/01-web-admin-send.png)
 
-### 4. Pengujian Web Admin — Daftar Device
+### 2. Bukti Request & Response Pengiriman Notifikasi (Web Admin)
+- **Endpoint**: `POST /api/notifications`
+- **Hasil**: Setelah tombol kirim ditekan, panel **Request** menampilkan payload JSON yang dikirim (`target_type: "user"`, `user_id: 6`), sedangkan panel **Response** menampilkan status `success: true`, pesan `"Notifikasi disimpan & dikirim"`, `recipient_count: 1`, `sent_count: 1`, `failed_count: 0`, dan `status: 200` dari FCM pada `device_id: 1`.
+
+![Bukti Request dan Response Pengiriman Notifikasi](screenshots/02-web-admin-response.png)
+
+### 3. Pengujian Web Admin — Daftar Device
 - **Halaman**: `http://localhost:5000/devices`
 - **Hasil**: Daftar device yang terdaftar dari aplikasi Flutter beserta pemilik, platform, dan potongan `fcm_token` tampil di halaman Devices.
 
-![Web Admin Daftar Device](screenshots/04-web-admin-devices.png)
+![Web Admin Daftar Device](screenshots/03-web-admin-devices.png)
 
-### 5. Pengujian Web Admin — Daftar / Riwayat Notifikasi
+### 4. Pengujian Web Admin — Daftar / Riwayat Notifikasi
 - **Halaman**: `http://localhost:5000/history`
 - **Hasil**: Riwayat notifikasi yang pernah dikirim beserta jumlah penerima, status terkirim/gagal, dan jumlah sudah dibaca tampil di halaman History.
 
-![Web Admin Daftar Notifikasi](screenshots/05-web-admin-history.png)
+![Web Admin Daftar Notifikasi](screenshots/04-web-admin-history.png)
 
-### 6. Pengujian Notifikasi Masuk di Aplikasi Flutter (HP)
+### 5. Pengujian Notifikasi Masuk di Aplikasi Flutter (HP)
 - **Hasil**: Push notification tampil di perangkat HP penerima dan tercatat di kotak masuk aplikasi (`GET /api/me/notifications`).
 
-![Notifikasi Masuk di HP](screenshots/06-mobile-notification.png)
+![Notifikasi Masuk di HP](screenshots/05-mobile-notification.png)
