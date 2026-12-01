@@ -169,8 +169,6 @@ notification_api/
 
 ## Hasil Pengujian (Screenshot)
 
-> Folder `screenshots/` sudah disiapkan di direktori proyek. Simpan gambar hasil pengujian lainnya ke folder `screenshots/` sesuai nama file di bawah ini.
-
 ### 1. Pengujian Web Admin — Halaman Kirim Notifikasi
 - **Halaman**: `http://localhost:5000/`
 - **Hasil**: Form pengiriman notifikasi pada Web Admin digunakan untuk mengisi target (`user`, `all`, atau `topic`), judul, isi pesan, gambar, serta data tambahan sebelum dikirim ke API.
