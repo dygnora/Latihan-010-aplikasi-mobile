@@ -11,22 +11,37 @@ Aplikasi ini melayani dua jenis client sekaligus:
 ## Arsitektur & Cara Kerja Sistem
 
 ```text
-┌─────────────────────────┐   fetch + X-API-Key                    ┌──────────────────────────┐
-│  Web Admin (Browser)    │ ─────────────────────────────────────► │                          │
-│  /, /users, /devices,   │                                        │   Backend Flask (app.py) │
-│  /history               │ ◄───────────────────────────────────── │                          │
-└─────────────────────────┘   HTML + JSON Response                 │   • Validasi & Auth      │
-                                                                   │   • CRUD MySQL           │
+┌─────────────────────────┐   fetch() + X-API-Key                  ┌──────────────────────────┐       ┌─────────────────────┐
+│  Web Admin (Browser)    │ ─────────────────────────────────────► │                          │       │                     │
+│  /, /users, /devices,   │                                        │   Backend Flask (app.py) │ ────► │  MySQL Database     │
+│  /history               │ ◄───────────────────────────────────── │                          │ ◄──── │  (kampus_notif)     │
+└─────────────────────────┘   HTML + JSON Response                 │   • Validasi & Auth      │       │  4 tabel utama      │
+                                                                   │   • CRUD MySQL           │       └─────────────────────┘
 ┌─────────────────────────┐   HTTP + Bearer <Firebase ID Token>    │   • Kirim FCM HTTP v1    │
 │  Aplikasi Flutter (HP)  │ ─────────────────────────────────────► │                          │
-│  Login, Register Token, │                                        └───────┬──────────┬───────┘
-│  Inbox & Read Status    │ ◄─────────────────────────────────────────────┘          │
-└───────────▲─────────────┘   JSON Response                                          │
-            │                                                                        │
-            │  Push Notification (FCM)                                               ▼
-            └─────────────────────────────────────────────────────────  Firebase Cloud Messaging
-                                                                        (OAuth 2.0 Service Account)
+│  Login, Register Token, │                                        └──────────┬──────────┬────┘
+│  Inbox & Read Status    │ ◄─────────────────────────────────────────────────┘          │
+└───────────▲─────────────┘   JSON Response                                              │ POST messages:send
+            │                                                                            ▼
+            │  Push Notification (FCM)                                    ┌──────────────────────────────┐
+            └──────────────────────────────────────────────────────────── │  Firebase Cloud Messaging    │
+                                                                          │  (OAuth 2.0 Service Account) │
+                                                                          └──────────────────────────────┘
 ```
+
+### Penjelasan Diagram Arsitektur
+Secara garis besar, sistem ini menggunakan arsitektur **1 Backend untuk 2 Client** yang terhubung ke **MySQL** dan **Firebase (Auth & FCM)**:
+
+1. **Web Admin (Browser Dosen / Admin)**  
+   Halaman web (`/`, `/users`, `/devices`, `/history`) yang hanya mengirim HTML kosong + JavaScript ([api.js](static/api.js)). Data diambil lewat `fetch()` ke endpoint `/api/...` dengan header `X-API-Key`.
+2. **Aplikasi Flutter (HP Mahasiswa / Penerima)**  
+   Aplikasi mobile yang berkomunikasi dengan endpoint `/api/me/...` menggunakan header `Authorization: Bearer <Firebase ID Token>`. Tugasnya login ke Firebase, mendaftarkan `fcm_token` HP ke server secara otomatis (tanpa salin manual), mengambil kotak masuk notifikasi, dan menandai notifikasi sudah dibaca.
+3. **Backend Flask (`app.py`)**  
+   Pusat logika sistem yang bertugas memverifikasi autentikasi (`X-API-Key` atau Firebase ID Token), memvalidasi input, membaca/menulis data ke MySQL, serta mengirim permintaan push notification ke FCM.
+4. **MySQL Database (`kampus_notif`)**  
+   Menyimpan data user, daftar device (`fcm_token`), riwayat notifikasi yang dikirim, serta kotak masuk dan status baca per penerima.
+5. **Firebase Cloud Messaging (FCM HTTP v1)**  
+   Layanan Google yang meneruskan push notification ke HP target. Backend melakukan autentikasi ke FCM menggunakan `service-account.json` (OAuth 2.0), lalu mengirim pesan ke endpoint `messages:send`.
 
 ### 1. Mekanisme Autentikasi (`auth.py`)
 Backend memisahkan hak akses dengan dua decorator:
