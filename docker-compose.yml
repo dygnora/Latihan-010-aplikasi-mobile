@@ -29,6 +29,7 @@ services:
       # File di folder ini dijalankan berurutan HANYA saat database masih kosong
       - ./schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
       - ./seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
+      - ./schema_chat.sql:/docker-entrypoint-initdb.d/03-schema_chat.sql:ro   # [Materi 10]
       # Data MySQL disimpan di volume agar tidak hilang saat container dihapus
       - mysql_data:/var/lib/mysql
     healthcheck:

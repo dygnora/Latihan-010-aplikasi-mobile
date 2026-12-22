@@ -44,8 +44,11 @@ def _get_access_token() -> str:
 
 
 def build_message(target_key: str, target_value: str, title: str, body: str,
-                  image: str | None = None, data: dict | None = None) -> dict:
-    """target_key = "token" atau "topic"."""
+                  image: str | None = None, data: dict | None = None,
+                  tag: str | None = None) -> dict:
+    """target_key = "token" atau "topic".
+    [Materi 10] tag = notifikasi dengan tag yang sama saling MENGGANTIKAN di HP
+    (contoh "chat_5": pesan baru dari chat yang sama tidak menumpuk)."""
     message = {
         target_key: target_value,
         "notification": {"title": title, "body": body},
@@ -56,7 +59,20 @@ def build_message(target_key: str, target_value: str, title: str, body: str,
     if data:
         # FCM mewajibkan semua nilai di "data" berupa STRING
         message["data"] = {str(k): str(v) for k, v in data.items()}
+    if tag:
+        message["android"]["notification"]["tag"] = tag
     return message
+
+
+def build_data_message(token: str, data: dict) -> dict:
+    """[Materi 10] Pesan DATA-ONLY (tanpa bagian "notification").
+    Tidak memunculkan notifikasi di HP; hanya "mencolek" aplikasi agar
+    memperbarui tampilan (contoh: centang biru saat pesan dibaca)."""
+    return {
+        "token": token,
+        "data": {str(k): str(v) for k, v in data.items()},
+        "android": {"priority": "high"},
+    }
 
 
 def send(message: dict) -> tuple[int, dict]:
