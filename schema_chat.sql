@@ -64,3 +64,21 @@ CREATE TABLE IF NOT EXISTS messages (
     CONSTRAINT fk_messages_sender FOREIGN KEY (sender_id)
         REFERENCES users (id) ON DELETE CASCADE
 ) ENGINE = InnoDB;
+
+-- ---------------------------------------------------------------------
+-- 4. STATUS ONLINE — kolom users.last_seen_at
+--    Diperbarui backend setiap kali aplikasi memanggil API (maks. 1x / 30 detik).
+--    "Online" = aktif dalam 60 detik terakhir; selain itu "terakhir dilihat ...".
+--    MySQL tidak punya "ADD COLUMN IF NOT EXISTS", jadi dicek dulu lewat
+--    information_schema agar file ini AMAN dijalankan berulang kali.
+-- ---------------------------------------------------------------------
+SET @ada_kolom := (
+    SELECT COUNT(*) FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = 'kampus_notif' AND TABLE_NAME = 'users' AND COLUMN_NAME = 'last_seen_at'
+);
+SET @sql := IF(@ada_kolom = 0,
+    'ALTER TABLE users ADD COLUMN last_seen_at DATETIME NULL AFTER last_login_at',
+    'SELECT ''kolom last_seen_at sudah ada'' AS info');
+PREPARE stmt FROM @sql;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
