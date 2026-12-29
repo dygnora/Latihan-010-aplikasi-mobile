@@ -2,14 +2,16 @@
 Notification API + Web Admin — Materi 8 & 9
 =============================================
 Satu aplikasi Flask yang melayani DUA client:
-  • Web Admin (browser)  → halaman  /, /users, /devices, /history
+  • Web Admin (browser)  → halaman  /, /users, /devices, /history, /runs
                            data via /api/...    (header X-API-Key)
   • Aplikasi Flutter     → data via /api/me/... (header Authorization: Bearer <Firebase ID Token>)
                            termasuk chat: /api/me/chats/... ([Materi 10])
+                           dan lari: /api/me/runs/... ([Materi 12])
 
 Persiapan:
   1. Jalankan MySQL (Laragon) lalu import schema.sql (dan seed.sql jika mau data contoh),
      lalu schema_chat.sql untuk fitur chat (Materi 10)
+     dan schema_lari.sql untuk pelacak lari (Materi 12)
   2. Salin .env.example menjadi .env, isi ADMIN_API_KEY
   3. pip install -r requirements.txt
 Jalankan:
@@ -28,7 +30,7 @@ from werkzeug.exceptions import HTTPException
 from config import Config
 from db import close_db
 from responses import error, ok
-from routes import admin_api, chat_api, mobile_api, web
+from routes import admin_api, chat_api, mobile_api, run_api, web
 
 
 class JSONProvider(DefaultJSONProvider):
@@ -50,6 +52,8 @@ app.teardown_appcontext(close_db)
 
 app.register_blueprint(mobile_api.bp)
 app.register_blueprint(chat_api.bp)  # [Materi 10] chat
+app.register_blueprint(run_api.bp)  # [Materi 12] pelacak lari (aplikasi)
+app.register_blueprint(run_api.admin_bp)  # [Materi 12] riwayat lari (web admin)
 app.register_blueprint(admin_api.bp)
 app.register_blueprint(web.bp)
 
