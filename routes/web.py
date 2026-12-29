@@ -27,3 +27,9 @@ def devices_page():
 @bp.get("/history")
 def history_page():
     return render_template("history.html", page="history")
+
+
+@bp.get("/runs")
+def runs_page():
+    """[Materi 12] Riwayat lari semua user."""
+    return render_template("runs.html", page="runs")
