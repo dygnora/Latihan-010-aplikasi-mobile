@@ -9,6 +9,8 @@ Semua endpoint wajib header:  Authorization: Bearer <Firebase ID Token>
 | POST   | /api/me/chats                             | buka / buat chat dengan user lain      |
 | GET    | /api/me/chats/<id>/messages               | ambil pesan (?after_id= / ?before_id=) |
 | POST   | /api/me/chats/<id>/messages               | kirim pesan                            |
+| POST   | /api/me/chats/<id>/voice                  | kirim voice note (multipart audio)     |
+| GET    | /api/me/chats/voice/<filename>            | unduh / putar file voice note          |
 | PATCH  | /api/me/chats/<id>/read                   | tandai sudah dibaca (centang biru)     |
 
 Cara kerja "real-time":
@@ -19,12 +21,16 @@ Cara kerja "real-time":
 Status "Online": setiap request aplikasi memperbarui users.last_seen_at
 (lihat touch_last_seen). Online = aktif dalam ONLINE_SECONDS terakhir.
 """
+import re
+import uuid
 from datetime import datetime
+from pathlib import Path
 
-from flask import Blueprint, g, request
+from flask import Blueprint, g, request, send_from_directory
 from pymysql.err import IntegrityError
 
 from auth import require_firebase_user
+from config import BASE_DIR, Config
 from db import execute, query_all, query_one
 from push import push_to_users
 from responses import error, ok
@@ -32,10 +38,37 @@ from responses import error, ok
 bp = Blueprint("chat_api", __name__, url_prefix="/api/me")
 
 MAX_BODY = 2000          # panjang maksimal satu pesan
+MAX_VOICE_BYTES = 5 * 1024 * 1024  # maksimal 5 MB per voice note
+ALLOWED_AUDIO_EXT = {".m4a", ".aac", ".mp3", ".wav", ".ogg", ".webm"}
+VOICE_DIR = BASE_DIR / "uploads" / "voice"
 DEFAULT_LIMIT = 30       # jumlah pesan per halaman
 CONTACT_FIELDS = "id, name, email, nim, prodi, role, photo_url"
 ONLINE_SECONDS = 60      # dianggap "Online" jika aktif dalam 60 detik terakhir
 TOUCH_SECONDS = 30       # last_seen_at diperbarui paling sering 1x per 30 detik
+
+_voice_columns_ready = False
+
+
+def _ensure_voice_columns():
+    """Pastikan kolom msg_type, media_url, duration_s ada di tabel messages."""
+    global _voice_columns_ready
+    if _voice_columns_ready:
+        return
+    cols = {
+        r["COLUMN_NAME"]
+        for r in query_all(
+            "SELECT COLUMN_NAME FROM information_schema.COLUMNS "
+            "WHERE TABLE_SCHEMA = %s AND TABLE_NAME = 'messages'",
+            (Config.DB_NAME,),
+        )
+    }
+    if "msg_type" not in cols:
+        execute("ALTER TABLE messages ADD COLUMN msg_type ENUM('text', 'audio') NOT NULL DEFAULT 'text' AFTER body")
+    if "media_url" not in cols:
+        execute("ALTER TABLE messages ADD COLUMN media_url VARCHAR(255) NULL AFTER msg_type")
+    if "duration_s" not in cols:
+        execute("ALTER TABLE messages ADD COLUMN duration_s INT NULL AFTER media_url")
+    _voice_columns_ready = True
 
 
 def _presence(alias: str = "") -> str:
@@ -137,6 +170,9 @@ def _clean_message(row: dict) -> dict:
         "sender_id": row["sender_id"],
         "sender_name": row.get("sender_name"),
         "body": row["body"],
+        "msg_type": row.get("msg_type") or "text",
+        "media_url": row.get("media_url"),
+        "duration_s": row.get("duration_s"),
         "client_id": row["client_id"],
         "created_at": row["created_at"],
         "is_mine": row["sender_id"] == g.user["id"],
@@ -144,8 +180,8 @@ def _clean_message(row: dict) -> dict:
 
 
 MESSAGE_SELECT = (
-    "SELECT m.id, m.conversation_id, m.sender_id, m.body, m.client_id, m.created_at, "
-    "COALESCE(u.name, u.email) AS sender_name "
+    "SELECT m.id, m.conversation_id, m.sender_id, m.body, m.msg_type, m.media_url, m.duration_s, "
+    "m.client_id, m.created_at, COALESCE(u.name, u.email) AS sender_name "
     "FROM messages m JOIN users u ON u.id = m.sender_id "
 )
 
@@ -164,6 +200,7 @@ def _load_chats(chat_id: int | None = None, only_with_messages: bool = True) -> 
     rows = query_all(
         "SELECT c.id, c.type, c.title, c.created_at, "
         "       m.id AS last_id, m.sender_id AS last_sender_id, m.body AS last_body, "
+        "       m.msg_type AS last_msg_type, m.media_url AS last_media_url, m.duration_s AS last_duration_s, "
         "       m.client_id AS last_client_id, m.created_at AS last_created_at, "
         "       (SELECT COUNT(*) FROM messages x WHERE x.conversation_id = c.id "
         "        AND x.id > me.last_read_message_id AND x.sender_id <> me.user_id) AS unread_count "
@@ -204,6 +241,9 @@ def _load_chats(chat_id: int | None = None, only_with_messages: bool = True) -> 
                 "conversation_id": r["id"],
                 "sender_id": r["last_sender_id"],
                 "body": r["last_body"],
+                "msg_type": r.get("last_msg_type") or "text",
+                "media_url": r.get("last_media_url"),
+                "duration_s": r.get("last_duration_s"),
                 "client_id": r["last_client_id"],
                 "created_at": r["last_created_at"],
                 "is_mine": r["last_sender_id"] == g.user["id"],
@@ -250,6 +290,7 @@ def contacts():
 def list_chats():
     if g.user is None:
         return _need_login_first()
+    _ensure_voice_columns()
     _mark_delivered()  # semua pesan yang terlihat di daftar → sudah sampai
     chats = _load_chats()
     total_unread = sum(c["unread_count"] for c in chats)
@@ -314,6 +355,7 @@ def get_messages(chat_id):
         return _need_login_first()
     if _membership(chat_id) is None:
         return error("Chat tidak ditemukan", 404)
+    _ensure_voice_columns()
 
     limit = min(max(request.args.get("limit", DEFAULT_LIMIT, type=int), 1), 100)
     after_id = request.args.get("after_id", type=int)
@@ -419,6 +461,121 @@ def send_message(chat_id):
         tag=f"chat_{chat_id}",  # notifikasi dari chat yang sama saling menggantikan
     )
     return ok(message, "Pesan terkirim", 201, push=summary)
+
+
+@bp.post("/chats/<int:chat_id>/voice")
+@require_firebase_user
+def send_voice_note(chat_id):
+    """Upload audio voice note (multipart/form-data: audio, duration_s, client_id)."""
+    if g.user is None:
+        return _need_login_first()
+    if _membership(chat_id) is None:
+        return error("Chat tidak ditemukan", 404)
+    _ensure_voice_columns()
+
+    client_id = str(request.form.get("client_id") or "").strip()[:64] or None
+    if client_id:
+        dup = query_one(
+            MESSAGE_SELECT + "WHERE m.sender_id = %s AND m.client_id = %s",
+            (g.user["id"], client_id),
+        )
+        if dup:
+            return ok(_clean_message(dup), "Voice note sudah pernah diterima")
+
+    audio = request.files.get("audio")
+    if audio is None or not audio.filename:
+        return error("Data tidak valid", 422, {"audio": "File audio wajib dikirim"})
+
+    ext = Path(audio.filename).suffix.lower() or ".m4a"
+    if ext not in ALLOWED_AUDIO_EXT:
+        return error("Data tidak valid", 422, {"audio": "Format audio tidak didukung"})
+
+    raw = audio.read(MAX_VOICE_BYTES + 1)
+    if not raw:
+        return error("Data tidak valid", 422, {"audio": "File audio kosong"})
+    if len(raw) > MAX_VOICE_BYTES:
+        return error("Data tidak valid", 422, {"audio": "Ukuran audio maksimal 5 MB"})
+
+    try:
+        duration_s = max(1, min(int(request.form.get("duration_s", 1)), 600))
+    except (TypeError, ValueError):
+        duration_s = 1
+
+    VOICE_DIR.mkdir(parents=True, exist_ok=True)
+    filename = f"{uuid.uuid4().hex}{ext}"
+    (VOICE_DIR / filename).write_bytes(raw)
+    media_url = f"/me/chats/voice/{filename}"
+    body_label = "🎤 Pesan suara"
+
+    try:
+        message_id = execute(
+            "INSERT INTO messages (conversation_id, sender_id, body, msg_type, media_url, duration_s, client_id) "
+            "VALUES (%s, %s, %s, 'audio', %s, %s, %s)",
+            (chat_id, g.user["id"], body_label, media_url, duration_s, client_id),
+        )
+    except IntegrityError:
+        (VOICE_DIR / filename).unlink(missing_ok=True)
+        dup = query_one(
+            MESSAGE_SELECT + "WHERE m.sender_id = %s AND m.client_id = %s",
+            (g.user["id"], client_id),
+        )
+        return ok(_clean_message(dup), "Voice note sudah pernah diterima")
+
+    execute(
+        "UPDATE conversation_members SET last_read_message_id = %s, last_delivered_message_id = %s "
+        "WHERE conversation_id = %s AND user_id = %s",
+        (message_id, message_id, chat_id, g.user["id"]),
+    )
+    message = _clean_message(query_one(MESSAGE_SELECT + "WHERE m.id = %s", (message_id,)))
+
+    chat = query_one("SELECT type, title FROM conversations WHERE id = %s", (chat_id,))
+    receivers = [
+        r["user_id"]
+        for r in query_all(
+            "SELECT user_id FROM conversation_members WHERE conversation_id = %s AND user_id <> %s",
+            (chat_id, g.user["id"]),
+        )
+    ]
+    sender_name = message["sender_name"]
+    title = sender_name if chat["type"] == "private" else f"{chat['title']}: {sender_name}"
+    dur_str = f"{duration_s // 60}:{duration_s % 60:02d}"
+    summary = push_to_users(
+        receivers,
+        data={
+            "type": "chat",
+            "chat_id": chat_id,
+            "message_id": message_id,
+            "sender_id": g.user["id"],
+            "sender_name": sender_name,
+            "chat_title": chat["title"] or sender_name,
+        },
+        title=title,
+        body=f"🎤 Pesan suara ({dur_str})",
+        tag=f"chat_{chat_id}",
+    )
+    return ok(message, "Voice note terkirim", 201, push=summary)
+
+
+@bp.get("/chats/voice/<filename>")
+@require_firebase_user
+def get_voice_note(filename):
+    """Mengunduh file audio voice note — hanya untuk anggota ruang chat terkait."""
+    if g.user is None:
+        return _need_login_first()
+    if not re.fullmatch(r"[a-f0-9]{32}\.(m4a|aac|mp3|wav|ogg|webm)", filename):
+        return error("File audio tidak ditemukan", 404)
+    allowed = query_one(
+        "SELECT m.id FROM messages m "
+        "JOIN conversation_members cm ON cm.conversation_id = m.conversation_id "
+        "WHERE m.media_url = %s AND cm.user_id = %s LIMIT 1",
+        (f"/me/chats/voice/{filename}", g.user["id"]),
+    )
+    if allowed is None:
+        return error("File audio tidak ditemukan", 404)
+    file_path = VOICE_DIR / filename
+    if not file_path.is_file():
+        return error("File audio tidak ditemukan", 404)
+    return send_from_directory(VOICE_DIR, filename)
 
 
 @bp.patch("/chats/<int:chat_id>/read")
