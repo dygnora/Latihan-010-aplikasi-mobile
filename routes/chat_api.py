@@ -403,6 +403,7 @@ def send_message(chat_id):
     ]
     sender_name = message["sender_name"]
     title = sender_name if chat["type"] == "private" else f"{chat['title']}: {sender_name}"
+    push_body = "🖼️ Mengirim stiker" if text.startswith("[sticker:") and text.endswith("]") else text[:100]
     summary = push_to_users(
         receivers,
         data={
@@ -414,7 +415,7 @@ def send_message(chat_id):
             "chat_title": chat["title"] or sender_name,
         },
         title=title,
-        body=text[:100],
+        body=push_body,
         tag=f"chat_{chat_id}",  # notifikasi dari chat yang sama saling menggantikan
     )
     return ok(message, "Pesan terkirim", 201, push=summary)
